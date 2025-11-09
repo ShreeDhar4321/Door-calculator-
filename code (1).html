@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Door Industries - Door Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        h1 { text-align: center; color: #333; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        select, input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        button { background-color: #28a745; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; margin-top: 10px; margin-right: 10px; }
+        button:hover { background-color: #218838; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        th { background-color: #f2f2f2; }
+        #bill { display: none; margin-top: 20px; padding: 20px; border: 1px solid #000; background: #fff; }
+        #bill h2 { text-align: center; }
+        @media print { body * { visibility: hidden; } #bill, #bill * { visibility: visible; } #bill { position: absolute; left: 0; top: 0; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Door Industries - Door Cost Calculator</h1>
+        <form id="doorForm">
+            <div class="form-group">
+                <label for="customerName">Customer Name:</label>
+                <input type="text" id="customerName" placeholder="Enter customer name" value="Customer">
+            </div>
+            <div class="form-group">
+                <label for="rate">Rate per Square Foot (₹):</label>
+                <input type="number" id="rate" step="0.01" required>
+            </div>
+            <div class="form-group">
+                <label for="height">Height (inches):</label>
+                <select id="height">
+                    <option value="72">72</option>
+                    <option value="75">75</option>
+                    <option value="78">78</option>
+                    <option value="81">81</option>
+                    <option value="84">84</option>
+                    <option value="custom">Custom</option>
+                </select>
+                <input type="number" id="customHeight" placeholder="Enter custom height" style="display: none; margin-top: 5px;">
+            </div>
+            <div class="form-group">
+                <label for="width">Width (inches):</label>
+                <select id="width">
+                    <option value="28">28</option>
+                    <option value="30">30</option>
+                    <option value="32">32</option>
+                    <option value="34">34</option>
+                    <option value="36">36</option>
+                    <option value="38">38</option>
+                    <option value="40">40</option>
+                    <option value="42">42</option>
+                    <option value="44">44</option>
+                    <option value="46">46</option>
+                    <option value="custom">Custom</option>
+                </select>
+                <input type="number" id="customWidth" placeholder="Enter custom width" style="display: none; margin-top: 5px;">
+            </div>
+            <div class="form-group">
+                <label for="quantity">Quantity:</label>
+                <input type="number" id="quantity" min="1" value="1" required>
+            </div>
+            <button type="button" id="addDoor">Add Door</button>
+        </form>
+        <table id="doorTable">
+            <thead>
+                <tr>
+                    <th>Height (in)</th>
+                    <th>Width (in)</th>
+                    <th>Quantity</th>
+                    <th>Area (sq ft)</th>
+                    <th>Amount (₹)</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <p><strong>Total Amount: ₹<span id="totalAmount">0.00</span></strong></p>
+        <button id="generateBill">Generate Bill</button>
+        <button id="downloadPDF">Download Bill as PDF</button>
+        <div id="bill">
+            <h2>Door Industries</h2>
+            <p>Customer Name: <span id="billCustomerName">Customer</span></p>
+            <p>Bill Date: <span id="billDate"></span></p>
+            <table id="billTable">
+                <thead>
+                    <tr>
+                        <th>Height (in)</th>
+                        <th>Width (in)</th>
+                        <th>Quantity</th>
+                        <th>Amount (₹)</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+            <p><strong>Total: ₹<span id="billTotal">0.00</span></strong></p>
+            <p>Thank you for your business!</p>
+        </div>
+    </div>
+
+    <script>
+        const heightSelect = document.getElementById('height');
+        const customHeight = document.getElementById('customHeight');
+        const widthSelect = document.getElementById('width');
+        const customWidth = document.getElementById('customWidth');
+        const addDoorBtn = document.getElementById('addDoor');
+        const doorTable = document.querySelector('#doorTable tbody');
+        const totalAmountSpan = document.getElementById('totalAmount');
+        const generateBillBtn = document.getElementById('generateBill');
+        const downloadPDFBtn = document.getElementById('downloadPDF');
+        const bill = document.getElementById('bill');
+        const billTable = document.querySelector('#billTable tbody');
+        const billTotal = document.getElementById('billTotal');
+        const billDate = document.getElementById('billDate');
+        const billCustomerName = document.getElementById('billCustomerName');
+
+        let doors = [];
+        let totalAmount = 0;
+
+        const heightOptions = [72, 75, 78, 81, 84];
+        const widthOptions = [28, 30, 32, 34, 36, 38, 40, 42, 44, 46];
+
+        // Function to find next greater or equal option
+        function findNextGreater(value, options) {
+            for (let opt of options) {
+                if (opt >= value) return opt;
+            }
+            return options[options.length - 1];
+        }
+
+        // Toggle custom inputs
+        heightSelect.addEventListener('change', () => {
+            customHeight.style.display = heightSelect.value === 'custom' ? 'block' : 'none';
+        });
+        widthSelect.addEventListener('change', () => {
+            customWidth.style.display = widthSelect.value === 'custom' ? 'block' : 'none';
+        });
+
+        // Add door
+        addDoorBtn.addEventListener('click', () => {
+            const rate = parseFloat(document.getElementById('rate').value);
+            let height = heightSelect.value;
+            let width = widthSelect.value;
+            const quantity = parseInt(document.getElementById('quantity').value);
+
+            if (height === 'custom') {
+                const customVal = parseFloat(customHeight.value);
+                if (isNaN(customVal)) {
+                    alert('Please enter a valid custom height.');
+                    return;
+                }
+                height = findNextGreater(customVal, heightOptions);
+            } else {
+                height = parseFloat(height);
+            }
+
+            if (width === 'custom') {
+                const customVal = parseFloat(customWidth.value);
+                if (isNaN(customVal)) {
+                    alert('Please enter a valid custom width.');
+                    return;
+                }
+                width = findNextGreater(customVal, widthOptions);
+            } else {
+                width = parseFloat(width);
+            }
+
+            if (!rate || !height || !width || !quantity) {
+                alert('Please fill all fields.');
+                return;
+            }
+
+            const areaPerDoor = height * width / 144;
+            const totalArea = areaPerDoor * quantity;
+            const amount = totalArea * rate;
+
+            doors.push({ height, width, quantity, amount });
+            totalAmount += amount;
+            updateTable();
+            updateTotal();
+        });
+
+        // Update table
+        function updateTable() {
+            doorTable.innerHTML = '';
+            doors.forEach((door, index) => {
+                const areaPerDoor = door.height * door.width / 144;
+                const totalArea = areaPerDoor * door.quantity;
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${door.height}</td>
+                    <td>${door.width}</td>
+                    <td>${door.quantity}</td>
+                    <td>${totalArea.toFixed(2)}</td>
+                    <td>${door.amount.toFixed(2)}</td>
+                    <td><button onclick="removeDoor(${index})">Remove</button></td>
+                `;
+                doorTable.appendChild(row);
+            });
+        }
+
+        // Remove door
+        function removeDoor(index) {
+            totalAmount -= doors[index].amount;
+            doors.splice(index, 1);
+            updateTable();
+            updateTotal();
+        }
+
+        // Update total
+        function updateTotal() {
+            totalAmountSpan.textContent = totalAmount.toFixed(2);
+        }
+
+        // Generate bill
+        generateBillBtn.addEventListener('click', () => {
+            const customerName = document.getElementById('customerName').value || 'Customer';
+            billCustomerName.textContent = customerName;
+            billTable.innerHTML = '';
+            doors.forEach(door => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${door.height}</td>
+                    <td>${door.width}</td>
+                    <td>${door.quantity}</td>
+                    <td>${door.amount.toFixed(2)}</td>
+                `;
+                billTable.appendChild(row);
+            });
+            billTotal.textContent = totalAmount.toFixed(2);
+            billDate.textContent = new Date().toLocaleDateString();
+            bill.style.display = 'block';
+        });
+
+        // Download PDF
+        downloadPDFBtn.addEventListener('click', () => {
+            if (bill.style.display === 'none') {
+                alert('Please generate the bill first.');
+                return;
+            }
+            const element = document.getElementById('bill');
+            const opt = {
+                margin: 1,
+                filename: 'Door_Industries_Bill.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
+        });
+    </script>
+</body>
+</html>
